@@ -15,7 +15,7 @@ public class CheckoutService {
     static final BigDecimal APPROVAL_THRESHOLD = new BigDecimal("50000");
 
     public CheckoutResult checkout(CheckoutRequest req) {
-        if (req.phone() == null || req.phone().isBlank()) {
+        if (!PhoneValidator.isValid(req.phone())) {
             return new CheckoutResult(OrderStatus.REJECTED_INVALID_PHONE, BigDecimal.ZERO, req.subtotal());
         }
         BigDecimal discount = discount(req);
