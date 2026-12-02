@@ -24,10 +24,9 @@ class CheckoutServiceTest {
     }
 
     @Test
-    void loyalty_discount_on_a_large_order() {
-        // Updated per review: expected value now matches the calculated discount.
+    void loyalty_discount_is_capped_at_2000() {
         CheckoutResult r = service.checkout(new CheckoutRequest("c-1", "9876543210", new BigDecimal("40000"), true));
-        assertEquals(new BigDecimal("6000.00"), r.discount());
+        assertEquals(new BigDecimal("2000.00"), r.discount());
     }
 
     @Test
