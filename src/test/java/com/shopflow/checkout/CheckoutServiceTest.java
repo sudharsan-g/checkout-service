@@ -3,12 +3,19 @@ package com.shopflow.checkout;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class CheckoutServiceTest {
 
-    private final CheckoutService service = new CheckoutService();
+    private final List<PaymentRequest> charged = new ArrayList<>();
+    private PaymentStatus paymentAnswer = PaymentStatus.PAID;
+    private final CheckoutService service = new CheckoutService(order -> {
+        charged.add(order);
+        return paymentAnswer;
+    });
 
     @Test
     void big_orders_get_ten_percent_off() {
@@ -33,5 +40,32 @@ class CheckoutServiceTest {
     void orders_over_50000_show_awaiting_approval() {
         CheckoutResult r = service.checkout(new CheckoutRequest("c-1", "9876543210", new BigDecimal("60000")));
         assertEquals(OrderStatus.AWAITING_APPROVAL, r.status());
+    }
+
+    @Test
+    void the_order_is_charged_through_payment_service() {
+        CheckoutResult r = service.checkout(new CheckoutRequest("c-1", "9876543210", new BigDecimal("6000")));
+
+        assertEquals(OrderStatus.CONFIRMED, r.status());
+        assertEquals(1, charged.size());
+        assertEquals(new BigDecimal("5400.00"), charged.get(0).amount());
+        assertEquals(r.orderId(), charged.get(0).id());
+    }
+
+    @Test
+    void the_order_is_confirmed_only_when_payment_says_paid() {
+        paymentAnswer = PaymentStatus.VERIFICATION_REQUIRED;
+        assertEquals(OrderStatus.VERIFICATION_REQUIRED,
+                service.checkout(new CheckoutRequest("c-1", "9876543210", new BigDecimal("900"))).status());
+
+        paymentAnswer = PaymentStatus.PAYMENT_FAILED;
+        assertEquals(OrderStatus.PAYMENT_FAILED,
+                service.checkout(new CheckoutRequest("c-1", "9876543210", new BigDecimal("900"))).status());
+    }
+
+    @Test
+    void invalid_phone_is_rejected_before_any_payment() {
+        service.checkout(new CheckoutRequest("c-1", "12345", new BigDecimal("900")));
+        assertEquals(0, charged.size());
     }
 }

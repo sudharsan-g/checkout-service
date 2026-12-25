@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.UUID;
 
 @Service
 public class CheckoutService {
@@ -18,14 +19,34 @@ public class CheckoutService {
     /** Same threshold payment-service uses for manager approval. */
     static final BigDecimal APPROVAL_THRESHOLD = new BigDecimal("50000");
 
+    private final PaymentClient payments;
+
+    public CheckoutService(PaymentClient payments) {
+        this.payments = payments;
+    }
+
     public CheckoutResult checkout(CheckoutRequest req) {
         if (!PhoneValidator.isValid(req.phone())) {
             return new CheckoutResult(OrderStatus.REJECTED_INVALID_PHONE, BigDecimal.ZERO, req.subtotal());
         }
         BigDecimal discount = discount(req);
         BigDecimal total = req.subtotal().subtract(discount);
-        OrderStatus status = total.compareTo(APPROVAL_THRESHOLD) > 0 ? OrderStatus.AWAITING_APPROVAL : OrderStatus.CONFIRMED;
-        return new CheckoutResult(status, discount, total);
+        String orderId = UUID.randomUUID().toString();
+        if (total.compareTo(APPROVAL_THRESHOLD) > 0) {
+            return new CheckoutResult(OrderStatus.AWAITING_APPROVAL, discount, total, orderId);
+        }
+        // payment-service takes the money; the order is CONFIRMED only when it says PAID.
+        PaymentStatus paid = payments.pay(new PaymentRequest(orderId, req.customerId(), total, req.cardVerified(), false));
+        return new CheckoutResult(orderStatus(paid), discount, total, orderId);
+    }
+
+    static OrderStatus orderStatus(PaymentStatus payment) {
+        return switch (payment) {
+            case PAID -> OrderStatus.CONFIRMED;
+            case AWAITING_APPROVAL -> OrderStatus.AWAITING_APPROVAL;
+            case VERIFICATION_REQUIRED -> OrderStatus.VERIFICATION_REQUIRED;
+            case PAYMENT_FAILED -> OrderStatus.PAYMENT_FAILED;
+        };
     }
 
     BigDecimal discount(CheckoutRequest req) {
