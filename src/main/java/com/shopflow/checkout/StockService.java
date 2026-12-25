@@ -62,6 +62,11 @@ public class StockService {
         return reservations.stream().filter(r -> r.customerId().equals(customerId) && r.isActive(now)).toList();
     }
 
+    /** Takes sold items off the shelf. */
+    public synchronized void take(String sku, int quantity) {
+        onHand.merge(sku, -quantity, Integer::sum);
+    }
+
     /** Turns the customer's active reservations into sold stock. */
     public synchronized List<Reservation> sell(String customerId) {
         List<Reservation> sold = activeReservations(customerId);
