@@ -11,6 +11,8 @@ public class CheckoutService {
     /** Orders above this subtotal get the big-order discount. */
     static final BigDecimal BIG_ORDER = new BigDecimal("5000");
     static final BigDecimal BIG_ORDER_RATE = new BigDecimal("0.10");
+    /** Same threshold payment-service uses for manager approval. */
+    static final BigDecimal APPROVAL_THRESHOLD = new BigDecimal("50000");
 
     public CheckoutResult checkout(CheckoutRequest req) {
         if (req.phone() == null || req.phone().isBlank()) {
@@ -18,7 +20,8 @@ public class CheckoutService {
         }
         BigDecimal discount = discount(req);
         BigDecimal total = req.subtotal().subtract(discount);
-        return new CheckoutResult(OrderStatus.CONFIRMED, discount, total);
+        OrderStatus status = total.compareTo(APPROVAL_THRESHOLD) > 0 ? OrderStatus.AWAITING_APPROVAL : OrderStatus.CONFIRMED;
+        return new CheckoutResult(status, discount, total);
     }
 
     BigDecimal discount(CheckoutRequest req) {

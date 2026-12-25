@@ -16,4 +16,10 @@ class CheckoutServiceTest {
         assertEquals(new BigDecimal("600.00"), r.discount());
         assertEquals(OrderStatus.CONFIRMED, r.status());
     }
+
+    @Test
+    void orders_over_50000_show_awaiting_approval() {
+        CheckoutResult r = service.checkout(new CheckoutRequest("c-1", "9876543210", new BigDecimal("60000")));
+        assertEquals(OrderStatus.AWAITING_APPROVAL, r.status());
+    }
 }
