@@ -13,42 +13,46 @@ class CartServiceTest {
     private final CartService cart = new CartService(stock, clock);
 
     @Test
-    void adding_to_cart_keeps_the_item_for_15_minutes() {
+    void adding_to_cart_reserves_the_stock_for_15_minutes() {
         CartResult r = cart.addItem("c-1", new AddToCartRequest("LAMP-01", 1));
 
         assertEquals(CartStatus.ADDED, r.status());
         assertEquals(clock.instant().plus(Duration.ofMinutes(15)), r.reservedUntil());
-        assertEquals(1, r.items().size());
+        assertEquals(0, stock.available("LAMP-01"));
     }
 
     @Test
-    void out_of_stock_products_cannot_be_added() {
-        stock.setOnHand("LAMP-01", 0);
-
-        assertEquals(CartStatus.OUT_OF_STOCK, cart.addItem("c-1", new AddToCartRequest("LAMP-01", 1)).status());
-    }
-
-    @Test
-    void stock_is_taken_when_the_customer_buys() {
+    void reserved_stock_cannot_go_into_another_cart() {
         cart.addItem("c-1", new AddToCartRequest("LAMP-01", 1));
 
+        assertEquals(CartStatus.OUT_OF_STOCK, cart.addItem("c-2", new AddToCartRequest("LAMP-01", 1)).status());
+    }
+
+    @Test
+    void the_last_item_is_sold_only_once() {
+        cart.addItem("c-1", new AddToCartRequest("LAMP-01", 1));
+        cart.addItem("c-2", new AddToCartRequest("LAMP-01", 1));
+
         assertEquals(CartStatus.PURCHASED, cart.purchase("c-1").status());
+        assertEquals(CartStatus.NOTHING_RESERVED, cart.purchase("c-2").status());
         assertEquals(0, stock.onHand("LAMP-01"));
     }
 
     @Test
-    void cart_items_expire_after_15_minutes() {
+    void stock_is_released_after_15_minutes() {
         cart.addItem("c-1", new AddToCartRequest("LAMP-01", 1));
         clock.advance(Duration.ofMinutes(15));
 
+        assertEquals(1, stock.available("LAMP-01"));
+        assertEquals(CartStatus.ADDED, cart.addItem("c-2", new AddToCartRequest("LAMP-01", 1)).status());
         assertEquals(CartStatus.NOTHING_RESERVED, cart.purchase("c-1").status());
     }
 
     @Test
-    void removing_an_item_empties_the_cart() {
+    void removing_an_item_releases_its_stock() {
         cart.addItem("c-1", new AddToCartRequest("LAMP-01", 1));
         cart.removeItem("c-1", "LAMP-01");
 
-        assertEquals(0, cart.contents("c-1").items().size());
+        assertEquals(1, stock.available("LAMP-01"));
     }
 }
