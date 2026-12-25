@@ -20,12 +20,25 @@ public class CheckoutService {
     static final BigDecimal APPROVAL_THRESHOLD = new BigDecimal("50000");
 
     private final PaymentClient payments;
+    private final OrderConfirmationSender confirmations;
 
-    public CheckoutService(PaymentClient payments) {
+    public CheckoutService(PaymentClient payments, OrderConfirmationSender confirmations) {
         this.payments = payments;
+        this.confirmations = confirmations;
     }
 
     public CheckoutResult checkout(CheckoutRequest req) {
+        if (req.isGuest() && (req.email() == null || req.email().isBlank())) {
+            return new CheckoutResult(OrderStatus.REJECTED_MISSING_EMAIL, BigDecimal.ZERO, req.subtotal());
+        }
+        CheckoutResult result = placeOrder(req);
+        if (req.isGuest()) {
+            confirmations.send(req.email(), result);
+        }
+        return result;
+    }
+
+    private CheckoutResult placeOrder(CheckoutRequest req) {
         if (!PhoneValidator.isValid(req.phone())) {
             return new CheckoutResult(OrderStatus.REJECTED_INVALID_PHONE, BigDecimal.ZERO, req.subtotal());
         }

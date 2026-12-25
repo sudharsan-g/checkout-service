@@ -2,13 +2,30 @@ package com.shopflow.checkout;
 
 import java.math.BigDecimal;
 
-public record CheckoutRequest(String customerId, String phone, BigDecimal subtotal, boolean loyaltyMember, boolean cardVerified) {
+/**
+ * A checkout. A guest has no {@code customerId} and gives an {@code email} instead; a signed-in
+ * customer may leave the email out.
+ */
+public record CheckoutRequest(String customerId, String email, String phone, BigDecimal subtotal,
+                              boolean loyaltyMember, boolean cardVerified) {
+
+    public CheckoutRequest(String customerId, String phone, BigDecimal subtotal, boolean loyaltyMember, boolean cardVerified) {
+        this(customerId, null, phone, subtotal, loyaltyMember, cardVerified);
+    }
 
     public CheckoutRequest(String customerId, String phone, BigDecimal subtotal, boolean loyaltyMember) {
-        this(customerId, phone, subtotal, loyaltyMember, true);
+        this(customerId, null, phone, subtotal, loyaltyMember, true);
     }
 
     public CheckoutRequest(String customerId, String phone, BigDecimal subtotal) {
-        this(customerId, phone, subtotal, false, true);
+        this(customerId, null, phone, subtotal, false, true);
+    }
+
+    public static CheckoutRequest guest(String email, String phone, BigDecimal subtotal) {
+        return new CheckoutRequest(null, email, phone, subtotal, false, true);
+    }
+
+    public boolean isGuest() {
+        return customerId == null || customerId.isBlank();
     }
 }
