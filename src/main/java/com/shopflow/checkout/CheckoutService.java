@@ -11,6 +11,10 @@ public class CheckoutService {
     /** Orders above this subtotal get the big-order discount. */
     static final BigDecimal BIG_ORDER = new BigDecimal("5000");
     static final BigDecimal BIG_ORDER_RATE = new BigDecimal("0.10");
+    /** Extra rate for loyalty members, on top of the big-order discount. */
+    static final BigDecimal LOYALTY_RATE = new BigDecimal("0.05");
+    /** No order gets more than this much discount in total. */
+    static final BigDecimal MAX_DISCOUNT = new BigDecimal("2000.00");
     /** Same threshold payment-service uses for manager approval. */
     static final BigDecimal APPROVAL_THRESHOLD = new BigDecimal("50000");
 
@@ -25,9 +29,14 @@ public class CheckoutService {
     }
 
     BigDecimal discount(CheckoutRequest req) {
+        BigDecimal rate = BigDecimal.ZERO;
         if (req.subtotal().compareTo(BIG_ORDER) > 0) {
-            return req.subtotal().multiply(BIG_ORDER_RATE).setScale(2, RoundingMode.HALF_UP);
+            rate = rate.add(BIG_ORDER_RATE);
         }
-        return BigDecimal.ZERO.setScale(2);
+        if (!req.loyaltyMember()) {
+            return req.subtotal().multiply(rate).setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal discount = req.subtotal().multiply(rate.add(LOYALTY_RATE)).setScale(2, RoundingMode.HALF_UP);
+        return discount.min(MAX_DISCOUNT);
     }
 }

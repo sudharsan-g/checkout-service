@@ -18,6 +18,18 @@ class CheckoutServiceTest {
     }
 
     @Test
+    void loyalty_members_get_an_extra_five_percent() {
+        CheckoutResult r = service.checkout(new CheckoutRequest("c-1", "9876543210", new BigDecimal("6000"), true));
+        assertEquals(new BigDecimal("900.00"), r.discount());
+    }
+
+    @Test
+    void loyalty_discount_is_capped_at_2000() {
+        CheckoutResult r = service.checkout(new CheckoutRequest("c-1", "9876543210", new BigDecimal("40000"), true));
+        assertEquals(new BigDecimal("2000.00"), r.discount());
+    }
+
+    @Test
     void orders_over_50000_show_awaiting_approval() {
         CheckoutResult r = service.checkout(new CheckoutRequest("c-1", "9876543210", new BigDecimal("60000")));
         assertEquals(OrderStatus.AWAITING_APPROVAL, r.status());
