@@ -20,24 +20,40 @@ public class CheckoutService {
     static final BigDecimal APPROVAL_THRESHOLD = new BigDecimal("50000");
 
     private final PaymentClient payments;
+    private final OrderConfirmationSender confirmations;
 
-    public CheckoutService(PaymentClient payments) {
+    public CheckoutService(PaymentClient payments, OrderConfirmationSender confirmations) {
         this.payments = payments;
+        this.confirmations = confirmations;
     }
 
     public CheckoutResult checkout(CheckoutRequest req) {
-        if (!PhoneValidator.isValid(req.phone())) {
-            return new CheckoutResult(OrderStatus.REJECTED_INVALID_PHONE, BigDecimal.ZERO, req.subtotal());
+        if (req.isGuest() && (req.email() == null || req.email().isBlank())) {
+            return new CheckoutResult(OrderStatus.REJECTED_MISSING_EMAIL, BigDecimal.ZERO, req.subtotal(), null, req.email());
+        }
+        CheckoutResult result = placeOrder(req);
+        // Only a confirmed order gets a confirmation email.
+        if (req.isGuest() && result.status() == OrderStatus.CONFIRMED) {
+            confirmations.send(req.email(), result);
+        }
+        return result;
+    }
+
+    private CheckoutResult placeOrder(CheckoutRequest req) {
+        // A guest needs only an email; a phone that is given must still be valid.
+        boolean phoneNeeded = !req.isGuest() || req.hasPhone();
+        if (phoneNeeded && !PhoneValidator.isValid(req.phone())) {
+            return new CheckoutResult(OrderStatus.REJECTED_INVALID_PHONE, BigDecimal.ZERO, req.subtotal(), null, req.email());
         }
         BigDecimal discount = discount(req);
         BigDecimal total = req.subtotal().subtract(discount);
         String orderId = UUID.randomUUID().toString();
         if (total.compareTo(APPROVAL_THRESHOLD) > 0) {
-            return new CheckoutResult(OrderStatus.AWAITING_APPROVAL, discount, total, orderId);
+            return new CheckoutResult(OrderStatus.AWAITING_APPROVAL, discount, total, orderId, req.email());
         }
         // payment-service takes the money; the order is CONFIRMED only when it says PAID.
         PaymentStatus paid = payments.pay(new PaymentRequest(orderId, req.customerId(), total, req.cardVerified(), false));
-        return new CheckoutResult(orderStatus(paid), discount, total, orderId);
+        return new CheckoutResult(orderStatus(paid), discount, total, orderId, req.email());
     }
 
     static OrderStatus orderStatus(PaymentStatus payment) {
